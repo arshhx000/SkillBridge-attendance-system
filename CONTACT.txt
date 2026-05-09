@@ -1,0 +1,5 @@
+Full Name: TODO
+Email: TODO
+Phone: TODO
+GitHub: TODO
+Most Challenging Part: Coordinating strict role-based backend permissions with Clerk metadata sync and Prisma schema migrations.

@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  TRAINER
+  INSTITUTION
+  PROGRAMME_MANAGER
+  MONITORING_OFFICER
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum InviteType {
+  ONE_TIME
+  REUSABLE
+}
+
+model Institution {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users   User[]
+  batches Batch[]
+
+  @@map("institutions")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  clerkUserId   String   @unique @map("clerk_user_id")
+  name          String
+  email         String   @unique
+  passwordHash  String?  @map("password_hash")
+  role          UserRole
+  institutionId String?  @map("institution_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+
+  trainerBatches   BatchTrainer[]
+  studentBatches   BatchStudent[]
+  createdSessions  Session[]      @relation("SessionTrainer")
+  attendanceMarks  Attendance[]
+  generatedInvites BatchInvite[]  @relation("InviteCreator")
+
+  @@index([role])
+  @@index([institutionId])
+  @@map("users")
+}
+
+model Batch {
+  id            String   @id @default(cuid())
+  name          String
+  institutionId String   @map("institution_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  institution Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  trainers    BatchTrainer[]
+  students    BatchStudent[]
+  sessions    Session[]
+  invites     BatchInvite[]
+
+  @@unique([institutionId, name])
+  @@index([institutionId])
+  @@map("batches")
+}
+
+model BatchTrainer {
+  batchId    String   @map("batch_id")
+  trainerId  String   @map("trainer_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  batch   Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  trainer User  @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, trainerId])
+  @@index([trainerId])
+  @@map("batch_trainers")
+}
+
+model BatchStudent {
+  batchId   String   @map("batch_id")
+  studentId String   @map("student_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  batch   Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  student User  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, studentId])
+  @@index([studentId])
+  @@map("batch_students")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  batchId   String   @map("batch_id")
+  trainerId String   @map("trainer_id")
+  title     String
+  date      DateTime
+  startTime DateTime @map("start_time")
+  endTime   DateTime @map("end_time")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  batch      Batch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  trainer    User         @relation("SessionTrainer", fields: [trainerId], references: [id], onDelete: Cascade)
+  attendance Attendance[]
+
+  @@index([batchId])
+  @@index([trainerId])
+  @@index([date])
+  @@map("sessions")
+}
+
+model Attendance {
+  id        String           @id @default(cuid())
+  sessionId String           @map("session_id")
+  studentId String           @map("student_id")
+  status    AttendanceStatus
+  markedAt  DateTime         @default(now()) @map("marked_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@index([sessionId, status])
+  @@map("attendance")
+}
+
+model BatchInvite {
+  id          String     @id @default(cuid())
+  batchId     String     @map("batch_id")
+  token       String     @unique
+  type        InviteType @default(REUSABLE)
+  createdById String     @map("created_by_id")
+  expiresAt   DateTime?  @map("expires_at")
+  maxUses     Int?       @map("max_uses")
+  usedCount   Int        @default(0) @map("used_count")
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  batch     Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  createdBy User  @relation("InviteCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([batchId])
+  @@index([token])
+  @@map("batch_invites")
+}
